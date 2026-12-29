@@ -10,7 +10,7 @@ from audio import loudness
 
 # PART 1: voice in, clean text out.
 # `voice` is what the person said, already packed for Gemini.
-# `style` is "a message", "bullet notes" or "an email".
+# `style` says who it is for, like "a short, polite message to their boss, in English".
 
 # Return the instructions for the AI, as one string.
 def first_prompt(style):
