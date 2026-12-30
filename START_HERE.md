@@ -5,7 +5,7 @@ You need a GitHub account, Google Chrome on a laptop, and a free Gemini key from
 ## 1. Put your website online
 
 1. On the template's GitHub page press **Use this template**, then **Create a new repository**. Name it `bakbak-flow` and keep it **Public**.
-2. Open `me.json`, press the pencil, and change the name, the line and the color. Colors: `mint`, `sky`, `peach`, `lemon`, `lilac`. Press **Commit changes**.
+2. Open `me.json`, press the pencil, and change the name, the line and the color. Colors: `mint`, `sky`, `peach`, `lemon`, `lilac`, `night`. Press **Commit changes**.
 3. Go to **Settings**, then **Pages**. Under **Branch** choose `main`, then press **Save**.
 4. Wait a minute or two, then open `https://YOUR-USERNAME.github.io/bakbak-flow/`
 

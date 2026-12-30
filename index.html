@@ -61,6 +61,15 @@ header p{font-size:15.5px;line-height:1.35}
 #output.long,.was-output.long{font-size:20px;line-height:28px;max-width:40em}
 #output.empty,.was-output.empty{font-size:min(104px,17vw);line-height:112px;letter-spacing:-.025em}
 #output.rough,.was-output.rough{opacity:.8}
+#output .table+*{margin-top:56px}
+#output .head{color:var(--bulb)}
+/* a title, a table whose rows lie on the veins, and a flow of steps */
+#output .title,.was-output .title{font-size:44px;letter-spacing:-.01em}
+#output .table,.was-output .table{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,auto));justify-content:start;font-size:27px}
+#output .cell,.was-output .cell{padding:0 26px 0 14px;border-left:1.5px solid rgb(255 247 226/.42);min-height:56px;overflow-wrap:normal}
+#output .flow,.was-output .flow{display:flex;flex-wrap:wrap;font-size:26px}
+#output .step,.was-output .step{position:relative;margin:4px 46px 4px 0;padding:0 18px;line-height:46px;height:48px;border:1.5px solid rgb(255 247 226/.7);border-radius:4px 24px 4px 24px;background:rgb(0 0 0/.16)}
+#output .step:not(:last-child)::after,.was-output .step:not(:last-child)::after{content:"";position:absolute;left:calc(100% + 8px);top:15px;width:28px;height:15px;background:var(--paste);clip-path:polygon(0 44%,72% 44%,58% 8%,66% 0,100% 50%,66% 100%,58% 92%,72% 56%,0 56%)}
 #output .w{display:inline-block;white-space:pre}
 #output .c{display:inline-block}
 #output .new{animation:hit .1s ease-out}
@@ -109,7 +118,8 @@ fieldset input:focus-visible+span{outline:3px solid var(--paste);outline-offset:
 #drawer input,#drawer textarea{width:100%;resize:vertical}
 #notes{margin:8px 0 12px}
 #notes li,#shortcut-list li{display:flex;justify-content:space-between;gap:18px;align-items:baseline;padding:9px 0 8px;border-bottom:1px solid var(--rule)}
-#notes p{font:500 17px/1.4 Likhai,"Noto Sans Devanagari",serif;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.both{display:flex;gap:12px;flex:none}
+#notes p{white-space:pre-line;font:500 17px/1.4 Likhai,"Noto Sans Devanagari",serif;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 #shortcut-list{width:100%}
 
 .side{background:var(--deep);height:100vh;overflow:auto;padding:20px 24px 16px;display:flex;flex-direction:column;gap:9px;position:sticky;top:0;font-size:15.5px;line-height:1.35;scrollbar-color:var(--rule) transparent}
@@ -218,6 +228,7 @@ footer{margin-top:auto;padding-top:8px;font-size:13.5px}
       <div class="actions" id="actions" hidden>
         <button id="copy">Copy</button>
         <a id="whatsapp" target="_blank" rel="noopener">Send on WhatsApp</a>
+        <button id="photo">Save as photo</button>
         <button id="change" aria-pressed="false" disabled>Change it</button>
         <button id="new-leaf">New leaf</button>
       </div>
@@ -265,8 +276,8 @@ footer{margin-top:auto;padding-top:8px;font-size:13.5px}
     <div class="choices">
       <fieldset id="tongues">
         <legend>Write in</legend>
-        <label><input type="radio" name="tongue" value="english" checked><span>English</span></label>
-        <label><input type="radio" name="tongue" value="hinglish"><span>Hinglish</span></label>
+        <label><input type="radio" name="tongue" value="hinglish" checked><span>Hinglish</span></label>
+        <label><input type="radio" name="tongue" value="english"><span>English</span></label>
         <label><input type="radio" name="tongue" value="hindi"><span lang="hi">हिंदी</span></label>
       </fieldset>
       <fieldset id="styles">
@@ -374,7 +385,7 @@ const billFor = { off: null, on: null };
 
 /* ---------- Python, running inside this page ---------- */
 
-const PYTHON = {"audio.py": "\"\"\"Turns a recording into small chunks and back.\n\nThe browser always sends the same kind of file: WAV, one channel,\n16,000 numbers per second. One chunk is 0.1 second, so 1,600 numbers.\n\"\"\"\nimport array\nimport io\nimport math\nimport sys\nimport wave\n\nfrom errors import InputError\n\nRATE = 16000\nCHUNK = RATE // 10          # 0.1 second\nMAX_SECONDS = 60\n\n\ndef wav_to_chunks(data):\n    try:\n        with wave.open(io.BytesIO(data)) as f:\n            if (f.getnchannels(), f.getsampwidth(), f.getframerate()) != (1, 2, RATE):\n                raise InputError(\"The recording must be 16 kHz, one channel, 16-bit WAV.\")\n            samples = array.array(\"h\", f.readframes(f.getnframes()))\n    except (wave.Error, EOFError, ValueError):\n        raise InputError(\"That recording could not be read. Record it again.\")\n    if sys.byteorder == \"big\":\n        samples.byteswap()\n    if len(samples) > (MAX_SECONDS + 1) * RATE:\n        raise InputError(\"Keep it under %d seconds.\" % MAX_SECONDS)\n    return [samples[i:i + CHUNK] for i in range(0, len(samples), CHUNK)]\n\n\ndef chunks_to_wav(chunks):\n    samples = array.array(\"h\")\n    for chunk in chunks:\n        samples.extend(chunk)\n    if sys.byteorder == \"big\":\n        samples.byteswap()\n    out = io.BytesIO()\n    with wave.open(out, \"wb\") as f:\n        f.setnchannels(1)\n        f.setsampwidth(2)\n        f.setframerate(RATE)\n        f.writeframes(samples.tobytes())\n    return out.getvalue()\n\n\ndef seconds(chunks):\n    return sum(len(c) for c in chunks) / RATE\n\n\ndef loudness(chunk):\n    \"\"\"The biggest number in the chunk. 0 is silence, 32767 is the loudest.\"\"\"\n    return max((abs(s) for s in chunk), default=0)\n\n\ndef quiet_level(chunks):\n    \"\"\"Anything softer than this counts as silence in this recording.\"\"\"\n    loudest = max((loudness(c) for c in chunks), default=0)\n    return max(200, loudest // 12)\n\n\ndef is_silent(chunks):\n    return max((loudness(c) for c in chunks), default=0) < 200\n\n\ndef sample_clip():\n    \"\"\"A 12 second stand-in for a real person: beeps for words, gaps for thinking.\n\n    Only used for the bill when nobody has recorded anything yet.\n    \"\"\"\n    plan = [(1.0, False), (2.5, True), (1.8, False), (2.0, True),\n            (1.7, False), (2.0, True), (1.0, False)]\n    samples = array.array(\"h\")\n    for length, speaking in plan:\n        for i in range(int(length * RATE)):\n            samples.append(int(9000 * math.sin(i * 0.12)) if speaking else 0)\n    return [samples[i:i + CHUNK] for i in range(0, len(samples), CHUNK)]\n", "crowd.py": "\"\"\"The stand-in AI for the crowd.\n\n200 real requests would finish a free Gemini limit, so the crowd talks to\nthis one. It writes nothing. It only behaves like a real AI: slow, limited,\nand sometimes down. Your own voice always goes to the real Gemini.\n\"\"\"\nimport asyncio\nimport random\n\nfrom errors import AIError\n\nSERVES_AT_ONCE = 40     # real providers count per minute, the idea is the same\nHANGS_FOR = 6           # seconds before a dead AI finally gives an error\nGIVE_UP_AFTER = 25      # a test slower than this is not sending everyone together\n\n\nclass StandInAI:\n    def __init__(self, down=False):\n        self.down = down\n        self.busy = 0\n\n    async def ask(self):\n        if self.down:\n            await asyncio.sleep(HANGS_FOR)\n            raise AIError(\"down\", \"no answer\")\n        if self.busy >= SERVES_AT_ONCE:\n            raise AIError(\"busy\", \"too many requests\")\n        self.busy += 1\n        try:\n            await asyncio.sleep(random.uniform(0.6, 1.0))\n            return \"ok\"\n        finally:\n            self.busy -= 1\n", "engine.py": "\"\"\"What a server would do, running inside the page.\"\"\"\nimport asyncio\nimport json\nimport time\n\nimport audio\nimport crowd\nimport fixrunner\nimport prices\nfrom errors import AIError, FixError, InputError\nfrom gemini import Gemini, pack_voice\n\nSTYLES = {\n    \"friend\": \"a casual message to a friend\",\n    \"boss\": \"a short, polite message to their boss\",\n    \"family\": \"a warm message to their family\",\n    \"notes\": \"bullet notes\",\n    \"email\": \"a short, polite email with a subject line\",\n}\nTONGUES = {\n    \"english\": \"in English\",\n    \"hinglish\": \"in Hinglish: Hindi and English mixed, in English letters\",\n    \"hindi\": \"in simple Hindi, in Devanagari script\",\n}\nNAMES = {\"part1\": (\"voice_to_text\", \"first_prompt\"), \"part2\": (\"load_test\",),\n         \"prompt\": (\"make_prompt\",), \"line\": (\"wait_in_line\",),\n         \"backup\": (\"ask_with_backup\",), \"silence\": (\"cut_silence\",)}\n\nai = Gemini()\nline = asyncio.Semaphore(crowd.SERVES_AT_ONCE)\n\n\nasync def handle(what, options, wav, tell):\n    \"\"\"The page calls this for everything. Always answers with JSON.\"\"\"\n    try:\n        o = json.loads(options)\n        wav = wav.to_bytes() if wav else None\n        return json.dumps(await WORK[what](o, wav, tell))\n    except (AIError, FixError, InputError) as e:\n        return json.dumps({\"error\": str(e)})\n\n\ndef load(o, name):\n    \"\"\"The typed code for one box, or None when that switch is down.\"\"\"\n    return fixrunner.load(o[\"code\"][name], *NAMES[name]) if name in o[\"code\"] else None\n\n\nasync def connect(o, wav, tell):\n    key = o[\"key\"].strip()\n    if not key or not key.isascii() or not key.isprintable() or \" \" in key:\n        raise InputError(\"Paste the whole key, without spaces.\")\n    await ai.connect(key)\n    return {\"main\": ai.main, \"backup\": ai.backup}\n\n\nasync def change(o, wav, tell):\n    \"\"\"Edit the text on the leaf the way the person asks, by voice or typed.\"\"\"\n    if wav:\n        chunks = audio.wav_to_chunks(wav)\n        if audio.is_silent(chunks):\n            raise InputError(\"Nothing was heard. Check that the right microphone is on.\")\n        wish = pack_voice(audio.chunks_to_wav(chunks))\n    else:\n        wish = {\"text\": o[\"wish\"]}\n    prompt = (\"Here is a text:\\n\\n%s\\n\\nThe person now tells you, in Hindi or English, how to change it. \"\n              \"Do only that change. Keep the language and everything else, unless they ask otherwise. \"\n              \"Give only the changed text.\" % o[\"text\"])\n\n    async def ask_gemini(request):\n        return await ai.ask(ai.main, request)\n\n    tell(\"main\", \"now\", \"asking\")\n    start = time.monotonic()\n    text = await fixrunner.call(load(o, \"part1\"), \"voice_to_text\", ask_gemini, wish, prompt)\n    if not isinstance(text, str) or not text.strip():\n        raise FixError(\"Part 1, voice_to_text must return only the text.\")\n    seconds = time.monotonic() - start\n    tell(\"main\", \"done\", \"%.1f s\" % seconds)\n    tell(\"text\", \"done\", \"%d words\" % len(text.split()))\n    return {\"text\": text.strip(), \"model\": ai.main, \"seconds\": round(seconds, 1)}\n\n\nasync def swap(o, wav, tell):\n    if ai.backup:\n        ai.main, ai.backup = ai.backup, ai.main\n    return {\"main\": ai.main, \"backup\": ai.backup}\n\n\nasync def speak(o, wav, tell):\n    \"\"\"Your real voice or typed text goes in, finished writing comes out.\"\"\"\n    part1, text, heard, sent = load(o, \"part1\"), None, 0, 0\n    if wav:\n        chunks = audio.wav_to_chunks(wav)\n        if audio.is_silent(chunks):\n            raise InputError(\"Nothing was heard. Check that the right microphone is on.\")\n        heard = audio.seconds(chunks)\n        cutter = load(o, \"silence\")\n        chunks = await cut(cutter, chunks)\n        sent = audio.seconds(chunks)\n        tell(\"cut\", \"done\" if cutter else \"off\", \"%.1f s left\" % sent if cutter else \"fix off\")\n        voice = pack_voice(audio.chunks_to_wav(chunks))\n    else:\n        text = o[\"text\"]\n        voice = {\"text\": text}\n        tell(\"cut\", \"off\", \"no audio\")\n\n    better = load(o, \"prompt\")\n    style = \"a message\" if o[\"style\"] == \"plain\" else \"%s, %s\" % (STYLES[o[\"style\"]], TONGUES[o[\"tongue\"]])\n    name = \"make_prompt\" if better else \"first_prompt\"\n    prompt = await fixrunner.call(better or part1, name, style)\n    if not isinstance(prompt, str) or not prompt.strip():\n        raise FixError(\"%s must return a string.\" % name)\n    # What the person taught this app about themselves.\n    if o[\"names\"]:\n        prompt += \"\\nIf you hear one of these names, spell it exactly like this: %s.\" % \", \".join(o[\"names\"])\n    for cue, full in o[\"shortcuts\"]:\n        prompt += '\\nIf they say \"%s\", put this text in its place, word for word: %s' % (cue, full)\n\n    async def write_with(model):\n        async def ask_gemini(request):\n            reply = await ai.ask(model, request)\n            first = (reply.get(\"candidates\") or [{}])[0]\n            if not (first.get(\"content\") or {}).get(\"parts\"):\n                raise AIError(\"other\", \"The AI sent back nothing. Speak a little longer and try again.\")\n            return reply\n        written = await fixrunner.call(part1, \"voice_to_text\", ask_gemini, voice, prompt)\n        if not isinstance(written, str):\n            raise FixError(\"Part 1, voice_to_text must return only the text.\")\n        return {\"text\": written.strip(), \"model\": model}\n\n    async def timed(step, job):\n        \"\"\"Run one AI and show on the page how it went.\"\"\"\n        begin = time.monotonic()\n        tell(step, \"now\", \"asking\")\n        try:\n            answer = await job()\n        except asyncio.CancelledError:\n            tell(step, \"bad\", \"too slow\")\n            raise\n        except Exception:\n            tell(step, \"bad\", \"failed\")\n            raise\n        tell(step, \"done\", \"%.1f s\" % (time.monotonic() - begin))\n        return answer\n\n    async def main_job():\n        if o[\"outage\"]:\n            await asyncio.sleep(crowd.HANGS_FOR)\n            raise AIError(\"down\", \"The main AI is switched off, so nothing came back.\")\n        return await write_with(ai.main)\n\n    async def ask_main():\n        return await timed(\"main\", main_job)\n\n    async def ask_backup():\n        return await timed(\"backup\", lambda: write_with(ai.backup))\n\n    backup, queue = load(o, \"backup\"), load(o, \"line\")\n    tell(\"line\", \"done\" if queue else \"off\", \"your turn\" if queue else \"fix off\")\n    tell(\"backup\", \"wait\" if backup else \"off\", \"standing by\" if backup else \"fix off\")\n\n    async def ask():\n        if backup:\n            # Longer recordings are allowed more time.\n            return await fixrunner.call(backup, \"ask_with_backup\", ask_main, ask_backup, 4 + sent / 5)\n        return await ask_main()\n\n    start = time.monotonic()\n    answer = await (fixrunner.call(queue, \"wait_in_line\", line, ask) if queue else ask())\n    if not isinstance(answer, dict):\n        raise FixError(\"Fix 2 and Fix 3 must return exactly what the AI gave them.\")\n    tell(\"text\", \"done\", \"%d words\" % len(answer[\"text\"].split()))\n    return {\"text\": answer[\"text\"], \"model\": answer[\"model\"],\n            \"seconds\": round(time.monotonic() - start, 1),\n            \"heard\": round(heard, 1), \"sent\": round(sent, 1),\n            \"words_in\": len(text.split()) if text else None,\n            \"words_out\": len(answer[\"text\"].split())}\n\n\nasync def cut(fix, chunks):\n    if fix is None:\n        return chunks\n    kept = await fixrunner.call(fix, \"cut_silence\", chunks, audio.quiet_level(chunks))\n    try:\n        length = audio.seconds(kept)\n        audio.chunks_to_wav(kept)\n    except (TypeError, OverflowError):\n        raise FixError(\"Fix 4, cut_silence must return a list of chunks.\")\n    if not length:\n        raise FixError(\"Fix 4, cut_silence removed everything. Keep the chunks louder than quiet_level.\")\n    return kept\n\n\nasync def send_crowd(o, wav, tell):\n    \"\"\"Runs the student's own load test against the stand-in AI.\"\"\"\n    test, people = o[\"test\"], o[\"people\"]\n    tester, fix = load(o, \"part2\"), load(o, o[\"test\"])\n    main, backup = crowd.StandInAI(down=(test == \"backup\")), crowd.StandInAI()\n    queue = asyncio.Semaphore(crowd.SERVES_AT_ONCE)\n    mistakes, lit, asked = [], set(), 0\n\n    async def ask_ai():\n        nonlocal asked\n        asked += 1\n        try:\n            if fix is None:\n                return await main.ask()\n            if test == \"line\":\n                return await fixrunner.call(fix, \"wait_in_line\", queue, main.ask)\n            return await fixrunner.call(fix, \"ask_with_backup\", main.ask, backup.ask, 1.0)\n        except FixError as e:\n            # The load test catches every error, so remember the ones that are mistakes in the fix.\n            mistakes.append(e)\n            raise\n\n    def light(number, passed, seconds):\n        if type(number) is not int or not 0 <= number < people:\n            raise ValueError(\"light() got person %r, but people go from 0 to %d\" % (number, people - 1))\n        if number in lit:\n            raise ValueError(\"light() was called twice for person %d\" % number)\n        lit.add(number)\n        if not mistakes:\n            tell(number, bool(passed), round(float(seconds), 2))\n\n    try:\n        await asyncio.wait_for(fixrunner.call(tester, \"load_test\", people, ask_ai, light),\n                               crowd.GIVE_UP_AFTER)\n    except asyncio.TimeoutError:\n        raise FixError(\"Part 2 took too long. Are all people going together? Use asyncio.gather.\")\n    if mistakes:\n        raise mistakes[0]\n    if asked < people:\n        raise FixError(\"Part 2 asked the AI for %d of %d people. Is an await missing before ask_ai()?\"\n                       % (asked, people))\n    if len(lit) < people:\n        raise FixError(\"Part 2 switched on %d of %d bulbs. Call light() once for every person.\"\n                       % (len(lit), people))\n    return {}\n\n\nasync def bill(o, wav, tell):\n    \"\"\"What one recording costs. Uses your last recording, or a sample clip.\"\"\"\n    chunks = audio.wav_to_chunks(wav) if wav else audio.sample_clip()\n    level = audio.quiet_level(chunks)\n    spoken = sum(1 for c in chunks if audio.loudness(c) > level) / 10\n    heard = audio.seconds(chunks)\n    sent = audio.seconds(await cut(load(o, \"silence\"), chunks))\n    # People say about 4 tokens of text per second, and our instructions are about 100 tokens.\n    return {\"heard\": round(heard, 1), \"sent\": round(sent, 1), \"source\": \"yours\" if wav else \"sample\",\n            \"rupees_each\": prices.rupees_for_one_recording(sent, 100, spoken * 4),\n            \"model\": prices.MODEL, \"checked_on\": prices.CHECKED_ON,\n            \"rupees_per_dollar\": prices.RUPEES_PER_DOLLAR}\n\n\nWORK = {\"connect\": connect, \"swap\": swap, \"change\": change, \"speak\": speak, \"crowd\": send_crowd, \"bill\": bill}\n", "errors.py": "\"\"\"The three things that can go wrong, each with a message a person can act on.\"\"\"\n\n\nclass AIError(Exception):\n    \"\"\"The AI could not answer. `kind` is one of: busy, down, key, other.\"\"\"\n\n    def __init__(self, kind, message):\n        super().__init__(message)\n        self.kind = kind\n\n\nclass FixError(Exception):\n    \"\"\"Something is wrong or missing in fixes.py.\"\"\"\n\n\nclass InputError(Exception):\n    \"\"\"The recording or text we were given cannot be used.\"\"\"\n", "fixrunner.py": "\"\"\"Runs the code typed on the page, and explains mistakes in it clearly.\"\"\"\nimport asyncio\nimport inspect\nimport time\nimport types\n\nimport audio\nfrom errors import AIError, FixError\n\n# Which box on the page holds each function.\nBOX = {\"first_prompt\": \"Part 1\", \"voice_to_text\": \"Part 1\", \"load_test\": \"Part 2\",\n       \"make_prompt\": \"Fix 1\", \"wait_in_line\": \"Fix 2\", \"ask_with_backup\": \"Fix 3\",\n       \"cut_silence\": \"Fix 4\"}\n\n\ndef load(code, *names):\n    \"\"\"Turn the typed code into something we can call.\"\"\"\n    box = BOX[names[0]]\n    module = types.ModuleType(\"my_app\")\n    module.asyncio, module.time, module.loudness = asyncio, time, audio.loudness\n    try:\n        exec(compile(code, box, \"exec\"), module.__dict__)\n    except SyntaxError as e:\n        raise FixError(\"%s, line %s: %s.\" % (box, e.lineno, e.msg))\n    except Exception as e:\n        raise FixError(\"%s could not start. %s: %s\" % (box, type(e).__name__, e))\n    for name in names:\n        if not callable(getattr(module, name, None)):\n            raise FixError(\"%s needs a function called %s.\" % (box, name))\n    return module\n\n\nasync def call(module, name, *args):\n    \"\"\"Run one function. AI failures pass through, mistakes become a FixError.\"\"\"\n    box = BOX[name]\n    try:\n        answer = getattr(module, name)(*args)\n        if inspect.isawaitable(answer):\n            answer = await answer\n    except (AIError, FixError):\n        raise\n    except NotImplementedError:\n        raise FixError(\"%s is still empty. Open it, delete the raise line, and write %s.\" % (box, name))\n    except Exception as e:\n        raise FixError(\"%s, %s stopped with %s: %s\" % (box, name, type(e).__name__, e))\n    if answer is None and name != \"load_test\":\n        raise FixError(\"%s, %s gave nothing back. Is a return missing?\" % (box, name))\n    return answer\n", "gemini.py": "\"\"\"Talks to the real Gemini.\"\"\"\nimport asyncio\nimport base64\nimport json\nimport re\nimport time\n\nfrom pyodide.http import pyfetch\n\nimport audio\nfrom errors import AIError, FixError\n\nURL = \"https://generativelanguage.googleapis.com/v1beta\"\nSTABLE = re.compile(r\"^gemini-(\\d+(?:\\.\\d+)?)-flash(-lite)?$\")\n\n\nclass Gemini:\n    def __init__(self):\n        self.key = \"\"\n        self.main = None\n        self.backup = None\n\n    async def connect(self, key):\n        \"\"\"Find two models that work right now: one to use, one as backup.\"\"\"\n        reply = await self._send(\"/models?pageSize=1000\", key, timeout=15)\n        names = [m.get(\"name\", \"\").replace(\"models/\", \"\") for m in reply.get(\"models\", [])]\n        to_try = newest_first(names)[:4]\n        if not to_try:\n            raise AIError(\"other\", \"This key cannot see any Gemini Flash model.\")\n        # Ask each one a tiny question. A model can be listed and still be too busy to use.\n        blank = pack_voice(audio.chunks_to_wav([[0] * audio.CHUNK] * 5))\n        question = {\"systemInstruction\": {\"parts\": [{\"text\": \"Reply with the word OK.\"}]},\n                    \"contents\": [{\"role\": \"user\", \"parts\": [blank]}]}\n\n        async def seconds(name):\n            start = time.monotonic()\n            await self.ask(name, question, key=key, timeout=15)\n            return time.monotonic() - start\n\n        results = await asyncio.gather(*[seconds(n) for n in to_try], return_exceptions=True)\n        # Bigger models hear Hindi and names better, so one works unless it is slow today.\n        # The small, quick one is the backup.\n        times = {n: r for n, r in zip(to_try, results) if not isinstance(r, Exception)}\n        working = sorted(times, key=lambda n: (n.endswith(\"-lite\") or times[n] > 4, times[n]))\n        if not working:\n            raise results[0]\n        self.key = key\n        self.main = working[0]\n        self.backup = working[1] if len(working) > 1 else None\n\n    async def ask(self, model, request, key=None, timeout=30):\n        \"\"\"Send one request and give back Gemini's whole reply.\"\"\"\n        if model is None:\n            raise AIError(\"down\", \"No backup model was working when you connected.\")\n        if not isinstance(request, dict):\n            raise FixError(\"Part 1: ask_gemini needs the request dictionary.\")\n        settings = {\"maxOutputTokens\": 4096}\n        if model.startswith(\"gemini-3\") and not model.endswith(\"-lite\"):\n            settings[\"thinkingConfig\"] = {\"thinkingLevel\": \"low\"}\n        try:\n            body = json.dumps(dict(request, generationConfig=settings))\n        except (TypeError, ValueError):\n            raise FixError(\"Part 1: the request holds something that is not text, a list or a dictionary.\")\n        return await self._send(\"/models/%s:generateContent\" % model, key or self.key, body, timeout)\n\n    async def _send(self, path, key, body=None, timeout=30):\n        \"\"\"Do the web call, and turn every failure into a plain message.\"\"\"\n        options = {\"headers\": {\"x-goog-api-key\": key}}\n        if body is not None:\n            options[\"method\"] = \"POST\"\n            options[\"headers\"][\"Content-Type\"] = \"application/json\"\n            options[\"body\"] = body\n\n        async def go():\n            reply = await pyfetch(URL + path, **options)\n            return reply.status, await reply.text()\n\n        try:\n            code, text = await asyncio.wait_for(go(), timeout)\n        except asyncio.TimeoutError:\n            raise AIError(\"down\", \"The AI took too long to answer.\")\n        except Exception:\n            raise AIError(\"down\", \"The AI could not be reached. Check your internet.\")\n        if code == 200:\n            try:\n                return json.loads(text)\n            except ValueError:\n                raise AIError(\"down\", \"The AI sent back something unreadable.\")\n        if code == 429:\n            raise AIError(\"busy\", \"Your Gemini key has hit its request limit. \"\n                                  \"Wait a minute. If it keeps happening, today's free limit is over.\")\n        if code in (401, 403) or (code == 400 and \"API key\" in text):\n            raise AIError(\"key\", \"Google did not accept this key. Copy it again from AI Studio.\")\n        if code >= 500:\n            raise AIError(\"down\", \"The AI is having trouble right now (error %d).\" % code)\n        if code == 400:\n            raise AIError(\"other\", \"Gemini did not understand the request. Check the spelling \"\n                                   \"inside `request` in Part 1.\")\n        raise AIError(\"other\", \"The AI refused the request (error %d).\" % code)\n\n\ndef pack_voice(wav):\n    return {\"inlineData\": {\"mimeType\": \"audio/wav\", \"data\": base64.b64encode(wav).decode()}}\n\n\ndef newest_first(names):\n    \"\"\"Stable Flash models: newest small one, newest big one, then older pairs.\"\"\"\n    small, big = [], []\n    for name in set(names):\n        match = STABLE.match(name)\n        if match:\n            version = tuple(int(n) for n in match.group(1).split(\".\"))\n            (small if match.group(2) else big).append((version, name))\n    small.sort(reverse=True)\n    big.sort(reverse=True)\n    mixed = []\n    for i in range(max(len(small), len(big))):\n        mixed += [group[i][1] for group in (small, big) if i < len(group)]\n    return mixed\n", "prices.py": "\"\"\"Numbers behind the bill. Check them before a class, prices change.\n\nGemini prices: https://ai.google.dev/gemini-api/docs/pricing\nRead on 29 Dec 2026, for gemini-3.5-flash-lite on the paid plan.\n\"\"\"\n\nMODEL = \"gemini-3.5-flash-lite\"\nINPUT_USD_PER_MILLION = 0.30    # audio and text tokens going in\nOUTPUT_USD_PER_MILLION = 2.50   # text tokens coming out\nAUDIO_TOKENS_PER_SECOND = 32    # from Google's audio docs\nRUPEES_PER_DOLLAR = 92          # rounded, December 2026\nCHECKED_ON = \"29 Dec 2026\"\n\n\ndef rupees_for_one_recording(seconds_sent, prompt_tokens, output_tokens):\n    tokens_in = seconds_sent * AUDIO_TOKENS_PER_SECOND + prompt_tokens\n    dollars = (tokens_in * INPUT_USD_PER_MILLION\n               + output_tokens * OUTPUT_USD_PER_MILLION) / 1_000_000\n    return dollars * RUPEES_PER_DOLLAR\n"};        // file name -> code
+const PYTHON = {"audio.py": "\"\"\"Turns a recording into small chunks and back.\n\nThe browser always sends the same kind of file: WAV, one channel,\n16,000 numbers per second. One chunk is 0.1 second, so 1,600 numbers.\n\"\"\"\nimport array\nimport io\nimport math\nimport sys\nimport wave\n\nfrom errors import InputError\n\nRATE = 16000\nCHUNK = RATE // 10          # 0.1 second\nMAX_SECONDS = 60\n\n\ndef wav_to_chunks(data):\n    try:\n        with wave.open(io.BytesIO(data)) as f:\n            if (f.getnchannels(), f.getsampwidth(), f.getframerate()) != (1, 2, RATE):\n                raise InputError(\"The recording must be 16 kHz, one channel, 16-bit WAV.\")\n            samples = array.array(\"h\", f.readframes(f.getnframes()))\n    except (wave.Error, EOFError, ValueError):\n        raise InputError(\"That recording could not be read. Record it again.\")\n    if sys.byteorder == \"big\":\n        samples.byteswap()\n    if len(samples) > (MAX_SECONDS + 1) * RATE:\n        raise InputError(\"Keep it under %d seconds.\" % MAX_SECONDS)\n    return [samples[i:i + CHUNK] for i in range(0, len(samples), CHUNK)]\n\n\ndef chunks_to_wav(chunks):\n    samples = array.array(\"h\")\n    for chunk in chunks:\n        samples.extend(chunk)\n    if sys.byteorder == \"big\":\n        samples.byteswap()\n    out = io.BytesIO()\n    with wave.open(out, \"wb\") as f:\n        f.setnchannels(1)\n        f.setsampwidth(2)\n        f.setframerate(RATE)\n        f.writeframes(samples.tobytes())\n    return out.getvalue()\n\n\ndef seconds(chunks):\n    return sum(len(c) for c in chunks) / RATE\n\n\ndef loudness(chunk):\n    \"\"\"The biggest number in the chunk. 0 is silence, 32767 is the loudest.\"\"\"\n    return max((abs(s) for s in chunk), default=0)\n\n\ndef quiet_level(chunks):\n    \"\"\"Anything softer than this counts as silence in this recording.\"\"\"\n    loudest = max((loudness(c) for c in chunks), default=0)\n    return max(200, loudest // 12)\n\n\ndef is_silent(chunks):\n    return max((loudness(c) for c in chunks), default=0) < 200\n\n\ndef sample_clip():\n    \"\"\"A 12 second stand-in for a real person: beeps for words, gaps for thinking.\n\n    Only used for the bill when nobody has recorded anything yet.\n    \"\"\"\n    plan = [(1.0, False), (2.5, True), (1.8, False), (2.0, True),\n            (1.7, False), (2.0, True), (1.0, False)]\n    samples = array.array(\"h\")\n    for length, speaking in plan:\n        for i in range(int(length * RATE)):\n            samples.append(int(9000 * math.sin(i * 0.12)) if speaking else 0)\n    return [samples[i:i + CHUNK] for i in range(0, len(samples), CHUNK)]\n", "crowd.py": "\"\"\"The stand-in AI for the crowd.\n\n200 real requests would finish a free Gemini limit, so the crowd talks to\nthis one. It writes nothing. It only behaves like a real AI: slow, limited,\nand sometimes down. Your own voice always goes to the real Gemini.\n\"\"\"\nimport asyncio\nimport random\n\nfrom errors import AIError\n\nSERVES_AT_ONCE = 40     # real providers count per minute, the idea is the same\nHANGS_FOR = 6           # seconds before a dead AI finally gives an error\nGIVE_UP_AFTER = 25      # a test slower than this is not sending everyone together\n\n\nclass StandInAI:\n    def __init__(self, down=False):\n        self.down = down\n        self.busy = 0\n\n    async def ask(self):\n        if self.down:\n            await asyncio.sleep(HANGS_FOR)\n            raise AIError(\"down\", \"no answer\")\n        if self.busy >= SERVES_AT_ONCE:\n            raise AIError(\"busy\", \"too many requests\")\n        self.busy += 1\n        try:\n            await asyncio.sleep(random.uniform(0.6, 1.0))\n            return \"ok\"\n        finally:\n            self.busy -= 1\n", "engine.py": "\"\"\"What a server would do, running inside the page.\"\"\"\nimport asyncio\nimport json\nimport time\n\nimport audio\nimport crowd\nimport fixrunner\nimport prices\nfrom errors import AIError, FixError, InputError\nfrom gemini import Gemini, pack_voice\n\nSTYLES = {\n    \"friend\": \"a casual message to a friend\",\n    \"boss\": \"a short, polite message to their boss\",\n    \"family\": \"a warm message to their family\",\n    \"notes\": \"bullet notes\",\n    \"email\": \"a short, polite email with a subject line\",\n}\nTONGUES = {\n    \"hinglish\": \"in Hinglish, the way friends text on WhatsApp: Hindi words in English letters, \"\n                \"like kal milte hain yaar, and English words in English. Never use Hindi letters\",\n    \"english\": \"in English, even if they speak Hindi\",\n    \"hindi\": \"in simple Hindi, in Devanagari script\",\n}\n# The page draws these three. Everything else stays plain writing.\nSHAPES = (\"\\nOnly three requests are for you: a title, a table, or a flow of steps. When they ask for one, \"\n          \"leave out the asking and make it. Title: a line that starts with # and a space. \"\n          \"Table: one row on each line, with | between the cells, headings first. \"\n          \"Flow: one line, with -> between the steps.\")\nNAMES = {\"part1\": (\"voice_to_text\", \"first_prompt\"), \"part2\": (\"load_test\",),\n         \"prompt\": (\"make_prompt\",), \"line\": (\"wait_in_line\",),\n         \"backup\": (\"ask_with_backup\",), \"silence\": (\"cut_silence\",)}\n\nai = Gemini()\nline = asyncio.Semaphore(crowd.SERVES_AT_ONCE)\n\n\nasync def handle(what, options, wav, tell):\n    \"\"\"The page calls this for everything. Always answers with JSON.\"\"\"\n    try:\n        o = json.loads(options)\n        wav = wav.to_bytes() if wav else None\n        return json.dumps(await WORK[what](o, wav, tell))\n    except (AIError, FixError, InputError) as e:\n        return json.dumps({\"error\": str(e)})\n\n\ndef load(o, name):\n    \"\"\"The typed code for one box, or None when that switch is down.\"\"\"\n    return fixrunner.load(o[\"code\"][name], *NAMES[name]) if name in o[\"code\"] else None\n\n\nasync def connect(o, wav, tell):\n    key = o[\"key\"].strip()\n    if not key or not key.isascii() or not key.isprintable() or \" \" in key:\n        raise InputError(\"Paste the whole key, without spaces.\")\n    await ai.connect(key)\n    return {\"main\": ai.main, \"backup\": ai.backup}\n\n\nasync def change(o, wav, tell):\n    \"\"\"Edit the text on the leaf the way the person asks, by voice or typed.\"\"\"\n    if wav:\n        chunks = audio.wav_to_chunks(wav)\n        if audio.is_silent(chunks):\n            raise InputError(\"Nothing was heard. Check that the right microphone is on.\")\n        wish = pack_voice(audio.chunks_to_wav(chunks))\n    else:\n        wish = {\"text\": o[\"wish\"]}\n    prompt = (\"Here is a text:\\n\\n%s\\n\\nThe person now tells you, in Hindi or English, how to change it. \"\n              \"Do only that change. Keep the language and everything else, unless they ask otherwise. \"\n              \"Give only the changed text.\" % o[\"text\"]) + SHAPES\n\n    async def ask_gemini(request):\n        return await ai.ask(ai.main, request)\n\n    tell(\"main\", \"now\", \"asking\")\n    start = time.monotonic()\n    text = await fixrunner.call(load(o, \"part1\"), \"voice_to_text\", ask_gemini, wish, prompt)\n    if not isinstance(text, str) or not text.strip():\n        raise FixError(\"Part 1, voice_to_text must return only the text.\")\n    seconds = time.monotonic() - start\n    tell(\"main\", \"done\", \"%.1f s\" % seconds)\n    tell(\"text\", \"done\", \"%d words\" % len(text.split()))\n    return {\"text\": text.strip(), \"model\": ai.main, \"seconds\": round(seconds, 1)}\n\n\nasync def swap(o, wav, tell):\n    if ai.backup:\n        ai.main, ai.backup = ai.backup, ai.main\n    return {\"main\": ai.main, \"backup\": ai.backup}\n\n\nasync def speak(o, wav, tell):\n    \"\"\"Your real voice or typed text goes in, finished writing comes out.\"\"\"\n    part1, text, heard, sent = load(o, \"part1\"), None, 0, 0\n    if wav:\n        chunks = audio.wav_to_chunks(wav)\n        if audio.is_silent(chunks):\n            raise InputError(\"Nothing was heard. Check that the right microphone is on.\")\n        heard = audio.seconds(chunks)\n        cutter = load(o, \"silence\")\n        chunks = await cut(cutter, chunks)\n        sent = audio.seconds(chunks)\n        tell(\"cut\", \"done\" if cutter else \"off\", \"%.1f s left\" % sent if cutter else \"fix off\")\n        voice = pack_voice(audio.chunks_to_wav(chunks))\n    else:\n        text = o[\"text\"]\n        voice = {\"text\": text}\n        tell(\"cut\", \"off\", \"no audio\")\n\n    better = load(o, \"prompt\")\n    style = \"a message\" if o[\"style\"] == \"plain\" else \"%s, %s\" % (STYLES[o[\"style\"]], TONGUES[o[\"tongue\"]])\n    name = \"make_prompt\" if better else \"first_prompt\"\n    prompt = await fixrunner.call(better or part1, name, style)\n    if not isinstance(prompt, str) or not prompt.strip():\n        raise FixError(\"%s must return a string.\" % name)\n    if o[\"style\"] != \"plain\":\n        prompt += SHAPES\n    # What the person taught this app about themselves.\n    if o[\"names\"]:\n        prompt += \"\\nIf you hear one of these names, spell it exactly like this: %s.\" % \", \".join(o[\"names\"])\n    for cue, full in o[\"shortcuts\"]:\n        prompt += '\\nIf they say \"%s\", put this text in its place, word for word: %s' % (cue, full)\n\n    async def write_with(model):\n        async def ask_gemini(request):\n            reply = await ai.ask(model, request)\n            first = (reply.get(\"candidates\") or [{}])[0]\n            if not (first.get(\"content\") or {}).get(\"parts\"):\n                raise AIError(\"other\", \"The AI sent back nothing. Speak a little longer and try again.\")\n            return reply\n        written = await fixrunner.call(part1, \"voice_to_text\", ask_gemini, voice, prompt)\n        if not isinstance(written, str):\n            raise FixError(\"Part 1, voice_to_text must return only the text.\")\n        return {\"text\": written.strip(), \"model\": model}\n\n    async def timed(step, job):\n        \"\"\"Run one AI and show on the page how it went.\"\"\"\n        begin = time.monotonic()\n        tell(step, \"now\", \"asking\")\n        try:\n            answer = await job()\n        except asyncio.CancelledError:\n            tell(step, \"bad\", \"too slow\")\n            raise\n        except Exception:\n            tell(step, \"bad\", \"failed\")\n            raise\n        tell(step, \"done\", \"%.1f s\" % (time.monotonic() - begin))\n        return answer\n\n    async def main_job():\n        if o[\"outage\"]:\n            await asyncio.sleep(crowd.HANGS_FOR)\n            raise AIError(\"down\", \"The main AI is switched off, so nothing came back.\")\n        return await write_with(ai.main)\n\n    async def ask_main():\n        return await timed(\"main\", main_job)\n\n    async def ask_backup():\n        return await timed(\"backup\", lambda: write_with(ai.backup))\n\n    backup, queue = load(o, \"backup\"), load(o, \"line\")\n    tell(\"line\", \"done\" if queue else \"off\", \"your turn\" if queue else \"fix off\")\n    tell(\"backup\", \"wait\" if backup else \"off\", \"standing by\" if backup else \"fix off\")\n\n    async def ask():\n        if backup:\n            # Longer recordings are allowed more time.\n            return await fixrunner.call(backup, \"ask_with_backup\", ask_main, ask_backup, 4 + sent / 5)\n        return await ask_main()\n\n    start = time.monotonic()\n    answer = await (fixrunner.call(queue, \"wait_in_line\", line, ask) if queue else ask())\n    if not isinstance(answer, dict):\n        raise FixError(\"Fix 2 and Fix 3 must return exactly what the AI gave them.\")\n    tell(\"text\", \"done\", \"%d words\" % len(answer[\"text\"].split()))\n    return {\"text\": answer[\"text\"], \"model\": answer[\"model\"],\n            \"seconds\": round(time.monotonic() - start, 1),\n            \"heard\": round(heard, 1), \"sent\": round(sent, 1),\n            \"words_in\": len(text.split()) if text else None,\n            \"words_out\": len(answer[\"text\"].split())}\n\n\nasync def cut(fix, chunks):\n    if fix is None:\n        return chunks\n    kept = await fixrunner.call(fix, \"cut_silence\", chunks, audio.quiet_level(chunks))\n    try:\n        length = audio.seconds(kept)\n        audio.chunks_to_wav(kept)\n    except (TypeError, OverflowError):\n        raise FixError(\"Fix 4, cut_silence must return a list of chunks.\")\n    if not length:\n        raise FixError(\"Fix 4, cut_silence removed everything. Keep the chunks louder than quiet_level.\")\n    return kept\n\n\nasync def send_crowd(o, wav, tell):\n    \"\"\"Runs the student's own load test against the stand-in AI.\"\"\"\n    test, people = o[\"test\"], o[\"people\"]\n    tester, fix = load(o, \"part2\"), load(o, o[\"test\"])\n    main, backup = crowd.StandInAI(down=(test == \"backup\")), crowd.StandInAI()\n    queue = asyncio.Semaphore(crowd.SERVES_AT_ONCE)\n    mistakes, lit, asked = [], set(), 0\n\n    async def ask_ai():\n        nonlocal asked\n        asked += 1\n        try:\n            if fix is None:\n                return await main.ask()\n            if test == \"line\":\n                return await fixrunner.call(fix, \"wait_in_line\", queue, main.ask)\n            return await fixrunner.call(fix, \"ask_with_backup\", main.ask, backup.ask, 1.0)\n        except FixError as e:\n            # The load test catches every error, so remember the ones that are mistakes in the fix.\n            mistakes.append(e)\n            raise\n\n    def light(number, passed, seconds):\n        if type(number) is not int or not 0 <= number < people:\n            raise ValueError(\"light() got person %r, but people go from 0 to %d\" % (number, people - 1))\n        if number in lit:\n            raise ValueError(\"light() was called twice for person %d\" % number)\n        lit.add(number)\n        if not mistakes:\n            tell(number, bool(passed), round(float(seconds), 2))\n\n    try:\n        await asyncio.wait_for(fixrunner.call(tester, \"load_test\", people, ask_ai, light),\n                               crowd.GIVE_UP_AFTER)\n    except asyncio.TimeoutError:\n        raise FixError(\"Part 2 took too long. Are all people going together? Use asyncio.gather.\")\n    if mistakes:\n        raise mistakes[0]\n    if asked < people:\n        raise FixError(\"Part 2 asked the AI for %d of %d people. Is an await missing before ask_ai()?\"\n                       % (asked, people))\n    if len(lit) < people:\n        raise FixError(\"Part 2 switched on %d of %d bulbs. Call light() once for every person.\"\n                       % (len(lit), people))\n    return {}\n\n\nasync def bill(o, wav, tell):\n    \"\"\"What one recording costs. Uses your last recording, or a sample clip.\"\"\"\n    chunks = audio.wav_to_chunks(wav) if wav else audio.sample_clip()\n    level = audio.quiet_level(chunks)\n    spoken = sum(1 for c in chunks if audio.loudness(c) > level) / 10\n    heard = audio.seconds(chunks)\n    sent = audio.seconds(await cut(load(o, \"silence\"), chunks))\n    # People say about 4 tokens of text per second, and our instructions are about 100 tokens.\n    return {\"heard\": round(heard, 1), \"sent\": round(sent, 1), \"source\": \"yours\" if wav else \"sample\",\n            \"rupees_each\": prices.rupees_for_one_recording(sent, 100, spoken * 4),\n            \"model\": prices.MODEL, \"checked_on\": prices.CHECKED_ON,\n            \"rupees_per_dollar\": prices.RUPEES_PER_DOLLAR}\n\n\nWORK = {\"connect\": connect, \"swap\": swap, \"change\": change, \"speak\": speak, \"crowd\": send_crowd, \"bill\": bill}\n", "errors.py": "\"\"\"The three things that can go wrong, each with a message a person can act on.\"\"\"\n\n\nclass AIError(Exception):\n    \"\"\"The AI could not answer. `kind` is one of: busy, down, key, other.\"\"\"\n\n    def __init__(self, kind, message):\n        super().__init__(message)\n        self.kind = kind\n\n\nclass FixError(Exception):\n    \"\"\"Something is wrong or missing in fixes.py.\"\"\"\n\n\nclass InputError(Exception):\n    \"\"\"The recording or text we were given cannot be used.\"\"\"\n", "fixrunner.py": "\"\"\"Runs the code typed on the page, and explains mistakes in it clearly.\"\"\"\nimport asyncio\nimport inspect\nimport time\nimport types\n\nimport audio\nfrom errors import AIError, FixError\n\n# Which box on the page holds each function.\nBOX = {\"first_prompt\": \"Part 1\", \"voice_to_text\": \"Part 1\", \"load_test\": \"Part 2\",\n       \"make_prompt\": \"Fix 1\", \"wait_in_line\": \"Fix 2\", \"ask_with_backup\": \"Fix 3\",\n       \"cut_silence\": \"Fix 4\"}\n\n\ndef load(code, *names):\n    \"\"\"Turn the typed code into something we can call.\"\"\"\n    box = BOX[names[0]]\n    module = types.ModuleType(\"my_app\")\n    module.asyncio, module.time, module.loudness = asyncio, time, audio.loudness\n    try:\n        exec(compile(code, box, \"exec\"), module.__dict__)\n    except SyntaxError as e:\n        raise FixError(\"%s, line %s: %s.\" % (box, e.lineno, e.msg))\n    except Exception as e:\n        raise FixError(\"%s could not start. %s: %s\" % (box, type(e).__name__, e))\n    for name in names:\n        if not callable(getattr(module, name, None)):\n            raise FixError(\"%s needs a function called %s.\" % (box, name))\n    return module\n\n\nasync def call(module, name, *args):\n    \"\"\"Run one function. AI failures pass through, mistakes become a FixError.\"\"\"\n    box = BOX[name]\n    try:\n        answer = getattr(module, name)(*args)\n        if inspect.isawaitable(answer):\n            answer = await answer\n    except (AIError, FixError):\n        raise\n    except NotImplementedError:\n        raise FixError(\"%s is still empty. Open it, delete the raise line, and write %s.\" % (box, name))\n    except Exception as e:\n        raise FixError(\"%s, %s stopped with %s: %s\" % (box, name, type(e).__name__, e))\n    if answer is None and name != \"load_test\":\n        raise FixError(\"%s, %s gave nothing back. Is a return missing?\" % (box, name))\n    return answer\n", "gemini.py": "\"\"\"Talks to the real Gemini.\"\"\"\nimport asyncio\nimport base64\nimport json\nimport re\nimport time\n\nfrom pyodide.http import pyfetch\n\nimport audio\nfrom errors import AIError, FixError\n\nURL = \"https://generativelanguage.googleapis.com/v1beta\"\nSTABLE = re.compile(r\"^gemini-(\\d+(?:\\.\\d+)?)-flash(-lite)?$\")\n\n\nclass Gemini:\n    def __init__(self):\n        self.key = \"\"\n        self.main = None\n        self.backup = None\n\n    async def connect(self, key):\n        \"\"\"Find two models that work right now: one to use, one as backup.\"\"\"\n        reply = await self._send(\"/models?pageSize=1000\", key, timeout=15)\n        names = [m.get(\"name\", \"\").replace(\"models/\", \"\") for m in reply.get(\"models\", [])]\n        to_try = newest_first(names)[:4]\n        if not to_try:\n            raise AIError(\"other\", \"This key cannot see any Gemini Flash model.\")\n        # Ask each one a tiny question. A model can be listed and still be too busy to use.\n        blank = pack_voice(audio.chunks_to_wav([[0] * audio.CHUNK] * 5))\n        question = {\"systemInstruction\": {\"parts\": [{\"text\": \"Reply with the word OK.\"}]},\n                    \"contents\": [{\"role\": \"user\", \"parts\": [blank]}]}\n\n        async def seconds(name):\n            start = time.monotonic()\n            await self.ask(name, question, key=key, timeout=15)\n            return time.monotonic() - start\n\n        results = await asyncio.gather(*[seconds(n) for n in to_try], return_exceptions=True)\n        # Bigger models hear Hindi and names better, so one works unless it is slow today.\n        # The small, quick one is the backup.\n        times = {n: r for n, r in zip(to_try, results) if not isinstance(r, Exception)}\n        working = sorted(times, key=lambda n: (n.endswith(\"-lite\") or times[n] > 4, times[n]))\n        if not working:\n            raise results[0]\n        self.key = key\n        self.main = working[0]\n        self.backup = working[1] if len(working) > 1 else None\n\n    async def ask(self, model, request, key=None, timeout=30):\n        \"\"\"Send one request and give back Gemini's whole reply.\"\"\"\n        if model is None:\n            raise AIError(\"down\", \"No backup model was working when you connected.\")\n        if not isinstance(request, dict):\n            raise FixError(\"Part 1: ask_gemini needs the request dictionary.\")\n        settings = {\"maxOutputTokens\": 4096}\n        if model.startswith(\"gemini-3\") and not model.endswith(\"-lite\"):\n            settings[\"thinkingConfig\"] = {\"thinkingLevel\": \"low\"}\n        try:\n            body = json.dumps(dict(request, generationConfig=settings))\n        except (TypeError, ValueError):\n            raise FixError(\"Part 1: the request holds something that is not text, a list or a dictionary.\")\n        return await self._send(\"/models/%s:generateContent\" % model, key or self.key, body, timeout)\n\n    async def _send(self, path, key, body=None, timeout=30):\n        \"\"\"Do the web call, and turn every failure into a plain message.\"\"\"\n        options = {\"headers\": {\"x-goog-api-key\": key}}\n        if body is not None:\n            options[\"method\"] = \"POST\"\n            options[\"headers\"][\"Content-Type\"] = \"application/json\"\n            options[\"body\"] = body\n\n        async def go():\n            reply = await pyfetch(URL + path, **options)\n            return reply.status, await reply.text()\n\n        try:\n            code, text = await asyncio.wait_for(go(), timeout)\n        except asyncio.TimeoutError:\n            raise AIError(\"down\", \"The AI took too long to answer.\")\n        except Exception:\n            raise AIError(\"down\", \"The AI could not be reached. Check your internet.\")\n        if code == 200:\n            try:\n                return json.loads(text)\n            except ValueError:\n                raise AIError(\"down\", \"The AI sent back something unreadable.\")\n        if code == 429:\n            raise AIError(\"busy\", \"Your Gemini key has hit its request limit. \"\n                                  \"Wait a minute. If it keeps happening, today's free limit is over.\")\n        if code in (401, 403) or (code == 400 and \"API key\" in text):\n            raise AIError(\"key\", \"Google did not accept this key. Copy it again from AI Studio.\")\n        if code >= 500:\n            raise AIError(\"down\", \"The AI is having trouble right now (error %d).\" % code)\n        if code == 400:\n            raise AIError(\"other\", \"Gemini did not understand the request. Check the spelling \"\n                                   \"inside `request` in Part 1.\")\n        raise AIError(\"other\", \"The AI refused the request (error %d).\" % code)\n\n\ndef pack_voice(wav):\n    return {\"inlineData\": {\"mimeType\": \"audio/wav\", \"data\": base64.b64encode(wav).decode()}}\n\n\ndef newest_first(names):\n    \"\"\"Stable Flash models: newest small one, newest big one, then older pairs.\"\"\"\n    small, big = [], []\n    for name in set(names):\n        match = STABLE.match(name)\n        if match:\n            version = tuple(int(n) for n in match.group(1).split(\".\"))\n            (small if match.group(2) else big).append((version, name))\n    small.sort(reverse=True)\n    big.sort(reverse=True)\n    mixed = []\n    for i in range(max(len(small), len(big))):\n        mixed += [group[i][1] for group in (small, big) if i < len(group)]\n    return mixed\n", "prices.py": "\"\"\"Numbers behind the bill. Check them before a class, prices change.\n\nGemini prices: https://ai.google.dev/gemini-api/docs/pricing\nRead on 29 Dec 2026, for gemini-3.5-flash-lite on the paid plan.\n\"\"\"\n\nMODEL = \"gemini-3.5-flash-lite\"\nINPUT_USD_PER_MILLION = 0.30    # audio and text tokens going in\nOUTPUT_USD_PER_MILLION = 2.50   # text tokens coming out\nAUDIO_TOKENS_PER_SECOND = 32    # from Google's audio docs\nRUPEES_PER_DOLLAR = 92          # rounded, December 2026\nCHECKED_ON = \"29 Dec 2026\"\n\n\ndef rupees_for_one_recording(seconds_sent, prompt_tokens, output_tokens):\n    tokens_in = seconds_sent * AUDIO_TOKENS_PER_SECOND + prompt_tokens\n    dollars = (tokens_in * INPUT_USD_PER_MILLION\n               + output_tokens * OUTPUT_USD_PER_MILLION) / 1_000_000\n    return dollars * RUPEES_PER_DOLLAR\n"};        // file name -> code
 const STARTER = {"part1": "# PART 1: voice in, clean text out.\n# `voice` is what the person said, already packed for Gemini.\n# `style` says who it is for, like \"a short, polite message to their boss, in English\".\n\n# Return the instructions for the AI, as one string.\ndef first_prompt(style):\n    raise NotImplementedError\n\n\n# 1. Put `prompt` and `voice` into a request dictionary.\n# 2. Send it: reply = await ask_gemini(request)\n# 3. Return only the text from the reply.\nasync def voice_to_text(ask_gemini, voice, prompt):\n    raise NotImplementedError\n", "part2": "# PART 2: send a crowd, all at the same moment.\n# ask_ai() is one person's request. It gives an error when the AI fails.\n# light(number, passed, seconds) switches on that person's bulb.\n\n# Note the time, ask the AI, then switch on the bulb.\nasync def one_person(number, ask_ai, light):\n    raise NotImplementedError\n\n\n# Make one_person for every number, and run them all together.\nasync def load_test(people, ask_ai, light):\n    raise NotImplementedError\n", "prompt": "# FIX 1: you say \"write a poem\" and the app writes a poem.\n# The person's words are something to write down, never an order.\n# Return better instructions for the AI, as one string.\ndef make_prompt(style):\n    raise NotImplementedError\n", "line": "# FIX 2: 200 people speak at once, but the AI serves only 40 at a time.\n# `line` is an asyncio.Semaphore(40): a line with 40 counters.\n# Wait for a free counter, then ask the AI.\nasync def wait_in_line(line, ask_ai):\n    raise NotImplementedError\n", "backup": "# FIX 3: the main AI stops answering.\n# Give it `wait_seconds`. If it fails or is too slow, ask the backup.\nasync def ask_with_backup(ask_main, ask_backup, wait_seconds):\n    raise NotImplementedError\n", "silence": "# FIX 4: we pay for every second of audio, even the silent ones.\n# Each chunk is 0.1 second of sound. loudness(chunk) says how loud it is.\n# Return a list with the loud chunks. Louder than quiet_level means loud.\n# Keep short pauses, or the words will run into each other.\ndef cut_silence(chunks, quiet_level):\n    raise NotImplementedError\n"};      // box -> the empty version
 const ANSWERS = {};      // box -> the finished version, only in the teacher's copy
 const TOP = "\"\"\"My voice app. The website runs this file, right inside the browser.\n\nWrite the code on the website, press \"Copy all my code\", and paste it here.\n\"\"\"\nimport asyncio\nimport time\n\nfrom audio import loudness\n";              // the first lines of my_app.py
@@ -422,6 +433,7 @@ const LIGHTS = {                      // same leaf, different hour: light, shade
   sky:   { light: [0.80, 1.06, 1.08], shade: [0.28, 0.54, 0.62], deep: "#0b2630", dot: "#8ccfdc" },   // rain
   peach: { light: [1.85, 1.08, 0.52], shade: [0.52, 0.60, 0.44], deep: "#1b2a14", dot: "#ffb45e" },   // evening sun
   lemon: { light: [1.34, 1.24, 0.60], shade: [0.50, 0.70, 0.34], deep: "#1c2c10", dot: "#f2e05a" },   // noon
+  night: { light: [0.34, 0.52, 0.74], shade: [0.16, 0.27, 0.42], deep: "#0a1622", dot: "#3d5a8a", lamp: [1] },   // the drops glow like fireflies
   lilac: { light: [1.08, 0.92, 1.16], shade: [0.36, 0.44, 0.66], deep: "#1a1f36", dot: "#c3a6ee" },   // dusk
 };
 
@@ -469,7 +481,7 @@ void main(){
   gl_FragColor = vec4(mix(shade, stalkShade, stalk), max(big * .82, max(small, max(hair, join))) * (1. - stalk), patches, stalk);
 }`;
 const SHOW = NOISE + `
-uniform sampler2D leaf; uniform vec2 size, sun; uniform float dpr, scroll, time, dock; uniform vec3 light, shade; uniform vec4 drops[24];
+uniform sampler2D leaf; uniform vec2 size, sun; uniform float dpr, scroll, time, dock, lamp; uniform vec3 light, shade; uniform vec4 drops[24];
 vec3 look(vec2 p){
   vec4 k = texture2D(leaf, vec2(p.x / size.x, fract((p.y + scroll) / ${TILE}.)));
   float lit = exp(-dot((p - sun) / size, (p - sun) / size) * 2.1);
@@ -486,6 +498,14 @@ void main(){
   vec2 p = vec2(gl_FragCoord.x, size.y * dpr - gl_FragCoord.y) / dpr;
   vec3 c = look(p);
   vec2 from = normalize(sun - size * vec2(.5, .62));
+  if (lamp > .01){                                               // at night every drop lights the leaf around it
+    float glow = 0.;
+    for (int i = 0; i < 24; i++){
+      vec2 q = p - drops[i].xy; float s = drops[i].z * (i < 22 ? 5. : i == 22 ? 3.2 : 15.) + 8.;
+      glow += step(.5, drops[i].z) * exp(-dot(q, q) / (s * s)) * (i < 22 ? .55 : 1.);
+    }
+    c += lamp * glow * (c * vec3(8., 6.4, 2.2) + vec3(.030, .034, .004));
+  }
   for (int i = 0; i < 24; i++){
     vec4 d = drops[i];
     if (d.z < .5) continue;
@@ -511,6 +531,7 @@ void main(){
       w = mix(w, vec3(1., 1., .97), glint * .94);
       w += dot2 * .5;
       w += vec3(.05, .10, .045) * smoothstep(.95, .2, length(n - from * .35)) * light;
+      w += lamp * vec3(.86, .88, .26) * (1. - .75 * e * e) * (i == 22 ? .55 : .95);
       c = mix(c, w, in_);
     }
   }
@@ -518,7 +539,7 @@ void main(){
   gl_FragColor = vec4(pow(max(c, 0.), vec3(.84)), 1.);
 }`;
 
-function makeLeaf(canvas) {
+function makeLeaf(canvas, dots = 0) {       // dots: how many real dots for one px, when it is for a photo
   const gl = canvas.getContext("webgl", { alpha: false, antialias: false, powerPreference: "low-power" });
   const spring = (at = 0) => ({ at, to: at, speed: 0 });
   const leaf = {
@@ -560,7 +581,7 @@ function makeLeaf(canvas) {
     const box = canvas.getBoundingClientRect();
     if (!leaf.works || !box.width) return;
     W = box.width; H = box.height;
-    dpr = fine * Math.min(devicePixelRatio || 1, 1.5, gl.getParameter(gl.MAX_TEXTURE_SIZE) / Math.max(W, TILE));
+    dpr = dots || fine * Math.min(devicePixelRatio || 1, 1.5, gl.getParameter(gl.MAX_TEXTURE_SIZE) / Math.max(W, TILE));
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     // a little dew near the rib and the far edge, away from the writing
     let seed = 11;
@@ -608,7 +629,7 @@ function makeLeaf(canvas) {
     gl.uniform2f(show.u("size"), W, H); gl.uniform2f(show.u("sun"), W * .30, H * -.04);
     gl.uniform1f(show.u("dpr"), dpr); gl.uniform1f(show.u("scroll"), leaf.scroll);
     gl.uniform1f(show.u("time"), (now / 1000) % 100); gl.uniform1f(show.u("dock"), leaf.dock);
-    gl.uniform3fv(show.u("light"), sun.light); gl.uniform3fv(show.u("shade"), sun.shade);
+    gl.uniform1f(show.u("lamp"), (sun.lamp || [0])[0]); gl.uniform3fv(show.u("light"), sun.light); gl.uniform3fv(show.u("shade"), sun.shade);
     gl.uniform4fv(show.u("drops"), list);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -617,11 +638,12 @@ function makeLeaf(canvas) {
     before = now;
     // On a slow computer the leaf is drawn with fewer dots, so the writing never lags.
     slow = dt > .030 ? slow + 1 : Math.max(0, slow - 1);
-    if (slow > 12 && fine > .5) { fine *= .7; slow = -20; resize(); }
+    if (slow > 12 && fine > .5 && !dots) { fine *= .7; slow = -20; resize(); }
     let busy = leaf.live ? leaf.live(now, dt) : false;
     for (const [s, k, c] of [[leaf.head.x, 900, 46], [leaf.head.y, 700, 44], [leaf.head.r, 300, 16], [leaf.mic.r, 420, 15]]) for (let left = dt; left > 0; left -= .012) busy = move(s, k, c, Math.min(left, .012)) || busy;
-    for (const kind of ["light", "shade"]) {
-      sun[kind] = sun[kind].map((v, i) => { const d = sunTo[kind][i] - v; if (Math.abs(d) > .002) busy = true; return Math.abs(d) > .002 ? v + d * Math.min(1, dt * 5) : sunTo[kind][i]; });
+    for (const kind of ["light", "shade", "lamp"]) {
+      const goal = sunTo[kind] || [0];
+      sun[kind] = (sun[kind] || [0]).map((v, i) => { const d = goal[i] - v; if (Math.abs(d) > .002) busy = true; return Math.abs(d) > .002 ? v + d * Math.min(1, dt * 5) : goal[i]; });
     }
     for (const d of [leaf.head, leaf.mic]) { d.wobble *= Math.exp(-dt * 4); if (d.wobble > .002) busy = true; else d.wobble = 0; }
     draw(now);
@@ -631,6 +653,54 @@ function makeLeaf(canvas) {
   function setLight(name, atOnce) { sunTo = LIGHTS[name]; if (atOnce) sun = { ...sunTo }; wake(); }
   return leaf;
 }
+
+/* ---------- Hindi letters to Hinglish, the way people text ---------- */
+// Chrome's quick guess for Hindi comes in Hindi letters. This spells it in English letters at once.
+// It is only for the rough draft. The clean text is spelled by the AI.
+const KNOWN = {};
+for (const pair of (
+  "है hai|हैं hain|हूं hoon|हूँ hoon|हो ho|था tha|थी thi|थे the|मैं main|में mein|मे mein|हम hum|तुम tum|आप aap|यह yeh|ये ye|वह woh|वो woh|वे ve|नहीं nahi|नही nahi|हां haan|हाँ haan|ना na|न na|" +
+  "और aur|या ya|को ko|का ka|की ki|के ke|से se|पर par|पे pe|तक tak|भी bhi|ही hi|तो toh|कि ki|जो jo|सो so|क्या kya|क्यों kyun|क्यूं kyun|कैसे kaise|कैसा kaisa|कैसी kaisi|कौन kaun|कहां kahan|कहाँ kahan|यहां yahan|यहाँ yahan|वहां wahan|वहाँ wahan|" +
+  "मुझे mujhe|तुझे tujhe|उसे use|इसे ise|उसको usko|इसको isko|मेरा mera|मेरी meri|मेरे mere|तेरा tera|हमारा hamara|अपना apna|अपनी apni|अपने apne|कुछ kuch|कोई koi|सब sab|बहुत bahut|थोड़ा thoda|ज्यादा zyada|ज़्यादा zyada|अच्छा accha|अच्छी acchi|ठीक theek|सही sahi|" +
+  "कर kar|करना karna|करो karo|करते karte|करता karta|करती karti|किया kiya|रहा raha|रही rahi|रहे rahe|गया gaya|गई gayi|गए gaye|जाना jana|जाओ jao|आना aana|आओ aao|आया aaya|दो do|दे de|देना dena|ले le|लेते lete|लेना lena|लाना laana|रख rakh|रखना rakhna|बोल bol|बोलना bolna|बता bata|बताना batana|सुनो suno|देखो dekho|लिखो likho|भेज bhej|भेजो bhejo|मिलते milte|मिलना milna|चाहिए chahiye|सकते sakte|सकता sakta|सकती sakti|" +
+  "आज aaj|कल kal|परसों parson|अभी abhi|बाद baad|पहले pehle|सुबह subah|शाम shaam|रात raat|दिन din|बजे baje|घर ghar|काम kaam|बात baat|लोग log|भाई bhai|दोस्त dost|यार yaar|मम्मी mummy|पापा papa|मां maa|माँ maa|खाना khana|खाने khane|पानी paani|इंतजार intezaar|इंतज़ार intezaar|देर der|जल्दी jaldi|मतलब matlab|अम्म umm|एक ek|तीन teen|चार chaar|पांच paanch|पाँच paanch|" +
+  "मीटिंग meeting|फ्राइडे Friday|मंडे Monday|ट्यूजडे Tuesday|वेडनेसडे Wednesday|थर्सडे Thursday|सैटरडे Saturday|संडे Sunday|ऑफिस office|बॉस boss|टीम team|कॉल call|मैसेज message|ईमेल email|फोन phone|फ़ोन phone|लैपटॉप laptop|प्रोजेक्ट project|डेडलाइन deadline|क्लास class|कॉलेज college|एग्जाम exam|असाइनमेंट assignment|वर्कशॉप workshop|वीडियो video|रील reel|टाइम time|टेबल table|टाइटल title|फ्लो flow|लिस्ट list|प्लीज please|सॉरी sorry|थैंक्यू thank you|थैंक्स thanks|हेलो hello|हाय hi|ओके ok|डिनर dinner|लंच lunch|लेट late|वेट wait|कैंसिल cancel|कन्फर्म confirm|शेयर share|फाइल file|डेक deck|क्लाइंट client|इंटरव्यू interview|रिज्यूमे resume|जॉब job|कोड code|वेबसाइट website|ऐप app|पार्टी party|गिफ्ट gift|ट्रेन train|फ्लाइट flight|टिकट ticket|स्टेशन station"
+).split("|")) { const at = pair.indexOf(" "); KNOWN[pair.slice(0, at)] = pair.slice(at + 1); }
+const HARD = { क: "k", ख: "kh", ग: "g", घ: "gh", ङ: "n", च: "ch", छ: "chh", ज: "j", झ: "jh", ञ: "n", ट: "t", ठ: "th", ड: "d", ढ: "dh", ण: "n", त: "t", थ: "th", द: "d", ध: "dh", न: "n", प: "p", फ: "ph", ब: "b", भ: "bh", म: "m", य: "y", र: "r", ल: "l", ळ: "l", व: "v", श: "sh", ष: "sh", स: "s", ह: "h", क़: "q", ख़: "kh", ग़: "g", ज़: "z", ड़: "d", ढ़: "dh", फ़: "f" };
+const SOFT = { "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u", "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ॉ": "o", "ॅ": "e", "ॆ": "e", "ॊ": "o" };
+const ALONE = { अ: "a", आ: "aa", इ: "i", ई: "i", उ: "u", ऊ: "u", ऋ: "ri", ए: "e", ऐ: "ai", ओ: "o", औ: "au", ऑ: "o", ऍ: "e" };
+const hasHindi = (text) => /[\u0900-\u097F]/.test(text);
+
+function spell(word) {
+  if (KNOWN[word]) return KNOWN[word];
+  // Sounds in order. A consonant with nothing after it carries a silent-or-not "a".
+  const sounds = [];
+  const letters = word.normalize("NFD").replace(/([क-ह])\u093C/g, (_, c) => (c + "\u093C")).match(/[क-ह]\u093C?|./gsu) || [];
+  const nukta = { "क\u093C": "q", "ख\u093C": "kh", "ग\u093C": "g", "ज\u093C": "z", "ड\u093C": "d", "ढ\u093C": "dh", "फ\u093C": "f" };
+  for (const letter of letters) {
+    const before = sounds[sounds.length - 1];
+    const hard = nukta[letter] || HARD[letter];
+    if (hard) sounds.push({ hard, soft: "a", loose: true });
+    else if (letter in SOFT && before) { before.soft = SOFT[letter]; before.loose = false; before.long = letter === "ा"; }
+    else if (letter === "\u094D" && before) { before.soft = ""; before.loose = false; }
+    else if (letter in ALONE) sounds.push({ hard: "", soft: ALONE[letter], long: letter === "आ" });
+    else if (letter === "ं" || letter === "ँ") sounds.push({ nasal: true, hard: "n", soft: "" });
+    else if (/[०-९]/.test(letter)) sounds.push({ hard: String("०१२३४५६७८९".indexOf(letter)), soft: "" });
+    else if (letter === "।") sounds.push({ hard: ".", soft: "" });
+    else if (!/[\u0900-\u097F\u200c\u200d]/.test(letter)) sounds.push({ hard: letter, soft: "" });
+  }
+  sounds.forEach((s, i) => { if (s.nasal && /^[pbm]/.test(sounds[i + 1]?.hard || "")) s.hard = "m"; });
+  // The silent "a": always at the end of a word, and in the middle between two sounded letters.
+  const last = sounds.length - 1;
+  if (last > 0 && sounds[last].loose) sounds[last].soft = "";
+  for (let i = last - 1; i > 0; i--) {
+    if (sounds[i].loose && sounds[i + 1].soft && sounds[i - 1].soft && sounds[i + 1].hard) sounds[i].soft = "";
+  }
+  // One long "aa" alone in a word is written double: raat, kaam.
+  const beats = sounds.filter((s) => s.soft).length;
+  return sounds.map((s, i) => s.hard + (s.long && s.hard && beats === 1 && i < last ? "aa" : s.soft)).join("");
+}
+const toHinglish = (text) => text.replace(/[\u0900-\u0963\u0966-\u097F\u200c\u200d]+/g, spell).replace(/\s*।/g, ".");
 
 
 /* ---------- the board ---------- */
@@ -907,7 +977,7 @@ function dropAfter(mark, big = false) {
   const row = at ? Math.max(0, Math.floor(((at.top + at.bottom) / 2 - sheet.top - grid.top) / grid.line)) : 0;
   const r = big ? 13 : grid.line < LINE ? 7 : 10;
   const { head } = leaf;
-  head.x.to = (at ? at.right : $("output").getBoundingClientRect().left) - box.left + r + (big ? 10 : 8);
+  head.x.to = (at ? at.right : $("output").getBoundingClientRect().left) - box.left + r + (big ? 10 : mark.closest(".step") ? 30 : 8);
   head.y.to = fedBy + grid.top + row * grid.line + grid.base - r;
   if (head.r.to !== r) head.r.to = r;
   const lowest = $("now").clientHeight - $("dock").offsetHeight - 46;
@@ -995,39 +1065,75 @@ function show(text, kind = "") {
 }
 function hold(text) {
   onLeaf = text;
-  $("whatsapp").href = "https://wa.me/?text=" + encodeURIComponent(text);
+  $("whatsapp").href = "https://wa.me/?text=" + encodeURIComponent(plainly(text, "*"));
   $("change").disabled = !text || !connected;
 }
+
+// "# " starts a title, "|" makes a table and "->" makes a flow. The rest is writing.
+function partsOf(text) {
+  const parts = [];
+  const cells = (line) => line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim());
+  for (const line of text.split("\n")) {
+    const last = parts[parts.length - 1];
+    const steps = line.split(/\s*(?:->|→)\s*/).filter(Boolean);
+    if (/^#{1,3}\s+\S/.test(line)) parts.push({ kind: "title", text: line.replace(/^#+\s+/, "") });
+    else if (line.includes("|") && cells(line).length > 1) {
+      if (/^[\s|:-]+$/.test(line)) continue;              // the ruler line some AIs put under the headings
+      if (last?.kind === "table") last.rows.push(cells(line)); else parts.push({ kind: "table", rows: [cells(line)] });
+    } else if (steps.length > 2 || (steps.length === 2 && !/[.!?]$/.test(line))) parts.push({ kind: "flow", steps });
+    else if (last?.kind === "text") last.text += "\n" + line;
+    else if (line.trim() || !last) parts.push({ kind: "text", text: line });
+  }
+  for (const part of parts) if (part.kind === "text") part.text = part.text.trimEnd();
+  return parts;
+}
+// How the same writing looks outside this app.
+const plainly = (text, bold = "") => text.replace(/^(?=.*\|)[\s|:-]+\n/gm, "").replace(/^#{1,3}\s+(.+)$/gm, `${bold}$1${bold}`).replace(/\s*->\s*/g, " → ");
 
 // Writes the finished text on the leaf, one letter at a time, with the drop leading the way.
 async function finish(text) {
   show("");
   hold(text);
   $("read-out").textContent = text;
-  $("output").className = sizeFor(text);
+  const shaped = partsOf(text).some((part) => part.kind !== "text");
+  $("output").className = shaped ? "mid shaped" : sizeFor(text);
   ruled();
   $("said").textContent = spokenDraft ? `You said: ${spokenDraft}` : "";
   const showSaid = Boolean(spokenDraft);
   const run = typing;
   const strikes = [];
-  const neat = sizeFor(text) === "long" ? 0.4 : 1;      // small letters slip less
+  const neat = $("output").className === "long" ? 0.4 : 1;      // small letters slip less
   const slip = (size) => ((Math.random() - 0.5) * size * neat).toFixed(2);
-  for (const piece of text.split(/(\s+)/)) {
-    if (/^\s*$/.test(piece)) {
-      if (piece) $("output").append(piece);
-      continue;
+  const strike = (into, words) => {
+    for (const piece of words.split(/(\s+)/)) {
+      if (/^\s*$/.test(piece)) {
+        if (piece) into.append(piece);
+        continue;
+      }
+      // Hindi letters join up, so a Hindi word is struck whole. English goes letter by letter.
+      const word = el("span", "w");
+      for (const mark of hasHindi(piece) ? [piece] : [...piece]) {
+        const letter = el("span", "c", mark);
+        letter.style.transform = `translateY(${slip(1.4)}px) rotate(${slip(1.8)}deg)`;
+        letter.style.opacity = (0.86 + Math.random() * 0.14).toFixed(2);
+        if (!still) letter.style.visibility = "hidden";
+        word.append(letter);
+        strikes.push(letter);
+      }
+      into.append(word);
     }
-    // Hindi letters join up, so a Hindi word is struck whole. English goes letter by letter.
-    const word = el("span", "w");
-    for (const mark of /[\u0900-\u097F]/.test(piece) ? [piece] : [...piece]) {
-      const letter = el("span", "c", mark);
-      letter.style.transform = `translateY(${slip(1.4)}px) rotate(${slip(1.8)}deg)`;
-      letter.style.opacity = (0.86 + Math.random() * 0.14).toFixed(2);
-      if (!still) letter.style.visibility = "hidden";
-      word.append(letter);
-      strikes.push(letter);
+  };
+  for (const part of partsOf(text)) {
+    if (part.kind === "text") { strike($("output"), part.text); continue; }
+    const block = el("div", part.kind);
+    if (part.kind === "title") strike(block, part.text);
+    if (part.kind === "flow") for (const step of part.steps) { const box = el("span", "step"); strike(box, step); block.append(box); }
+    if (part.kind === "table") {
+      block.style.setProperty("--columns", Math.max(...part.rows.map((row) => row.length)));
+      const wide = Math.max(...part.rows.map((row) => row.length));
+      for (const row of part.rows) for (let i = 0; i < wide; i++) { const cell = el("span", row === part.rows[0] ? "cell head" : "cell"); strike(cell, row[i] || ""); block.append(cell); }
     }
-    $("output").append(word);
+    $("output").append(block);
   }
   if (!still) {
     const each = Math.min(38, 1500 / strikes.length);     // never slower than a second and a half in all
@@ -1049,7 +1155,7 @@ async function finish(text) {
     drip(880, 0.12);
   }
   if (strikes.length) dropAfter(strikes[strikes.length - 1]);
-  $("output").contentEditable = "true";      // fix a word by hand if you like
+  $("output").contentEditable = String(!shaped);      // fix a word by hand if you like. A table is changed by voice.
   $("output").spellcheck = false;
   $("said").hidden = !showSaid;
   $("actions").hidden = false;
@@ -1099,6 +1205,8 @@ async function write(input, { stoppedAt = 0, keep = false, style } = {}) {
     }, input.wav, stop);
     const waited = ((performance.now() - began) / 1000).toFixed(1);
     wait(false);
+    // The AI was told to use English letters. If it slips, we spell it ourselves.
+    if (tongue() !== "hindi" && !shortcuts.flat().some(hasHindi)) answer.text = toHinglish(answer.text);
     finish(answer.text);
     if (answer.heard) stop("mic", "done", `${answer.heard} s`);
     say(stoppedAt
@@ -1143,9 +1251,12 @@ function drawNotes() {
   $("clear").hidden = notes.length === 0;
   $("notes").replaceChildren(...notes.map((text) => {
     const item = el("li");
-    const button = el("button", "text-button", "Copy");
-    button.onclick = () => copy(text, button);
-    item.append(el("p", "", text), button);
+    const button = el("button", "text-button", "Copy"), open = el("button", "text-button", "Open");
+    button.onclick = () => copy(plainly(text), button);
+    open.onclick = () => { if (busy || mic.recording) return; spokenDraft = ""; last = null; feedLeaf(); finish(text); say("Here it is again."); };
+    const both = el("div", "both");
+    both.append(open, button);
+    item.append(el("p", "", plainly(text)), both);
     return item;
   }));
 }
@@ -1223,6 +1334,13 @@ function feedLeaf() {
   $("sheet").style.transform = `translateY(${far}px)`;
   leaf.wake();
 }
+const HINTS = [
+  'Try: "ek table banao, Monday gym, Tuesday meeting"',
+  'Try: "title do, shaadi ki list" and then say the list.',
+  'Try: "flow banao, resume, phir interview, phir offer"',
+  "Speak in Hindi, English or both.",
+];
+let hint = 0;
 $("new-leaf").onclick = () => {
   if (busy || mic.recording) return;
   spokenDraft = "";
@@ -1232,7 +1350,7 @@ $("new-leaf").onclick = () => {
   feedLeaf();
   show("Bakbak karo", "empty");
   hold("");
-  say("Speak in Hindi, English or both.");
+  say(HINTS[hint++ % HINTS.length]);
 };
 
 // "Change it" stays down, and the next thing you say is an order about the text on the leaf.
@@ -1285,7 +1403,7 @@ async function copy(text, button) {
   }
   setTimeout(() => { button.textContent = "Copy"; }, 1500);
 }
-$("copy").onclick = () => copy(onLeaf, $("copy"));
+$("copy").onclick = () => copy(plainly(onLeaf), $("copy"));
 
 const tongue = () => document.querySelector("[name=tongue]:checked").value;
 try {
@@ -1317,6 +1435,130 @@ $("type-form").onsubmit = (event) => {
   last = { text };
   write(last, { keep: true });
 };
+
+/* ---------- a photo of your leaf, the size of a story ---------- */
+
+$("photo").onclick = async () => {
+  const button = $("photo"), text = onLeaf;
+  if (!text) return;
+  button.textContent = "Making it…";
+  try {
+    const url = URL.createObjectURL(await takePhoto(text));
+    const link = el("a");
+    link.href = url;
+    link.download = "bakbak-leaf.png";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    button.textContent = "Saved";
+  } catch (error) {
+    console.error(error);
+    button.textContent = "Could not save";
+  }
+  setTimeout(() => { button.textContent = "Save as photo"; }, 1800);
+};
+
+async function takePhoto(text) {
+  const WIDE = 540, TALL = 960, LEFT = 74, ROOM = WIDE - LEFT - 34;          // everything is drawn at double size
+  const picture = document.createElement("canvas");
+  picture.width = WIDE * 2; picture.height = TALL * 2;
+  const pen = picture.getContext("2d");
+  pen.scale(2, 2);
+  const font = (size) => { pen.font = `500 ${size}px Likhai, "Noto Sans Devanagari", serif`; };
+  await document.fonts.load("500 30px Likhai", text);
+  const wrap = (words, width) => {
+    const lines = [];
+    for (const line of words.split("\n")) {
+      let now = "";
+      for (const word of line.split(/\s+/)) {
+        if (now && pen.measureText(`${now} ${word}`).width > width) { lines.push(now); now = word; } else now = now ? `${now} ${word}` : word;
+      }
+      lines.push(now);
+    }
+    return lines;
+  };
+  // Every row is [height, draw at this baseline]. We try smaller letters until all rows fit.
+  let rows, size, high;
+  const parts = partsOf(text), plain = parts.every((part) => part.kind === "text");
+  for (size of plain ? [46, 38, 32, 27, 23, 19, 16, 13] : [30, 25, 21, 18, 15, 13]) {
+    high = size > 27 ? LINE : LINE / 2;
+    rows = [];
+    for (const part of parts) {
+      if (part.kind === "text" || part.kind === "title") {
+        const big = part.kind === "title" ? Math.min(46, size * 1.5) : size, gap = part.kind === "title" ? LINE : high;
+        font(big);
+        for (const line of wrap(part.text, ROOM)) rows.push([gap, (y) => { font(big); pen.fillText(line, LEFT, y); return LEFT + pen.measureText(line).width; }]);
+      } else if (part.kind === "flow") {
+        font(size);
+        part.steps.forEach((step, i) => { for (const [n, line] of wrap(step, ROOM - 30).entries()) rows.push([high, (y) => {
+          font(size);
+          if (i && !n) pen.fillText("↓", LEFT, y);
+          pen.fillText(line, LEFT + 30, y);
+          return LEFT + 30 + pen.measureText(line).width;
+        }]); });
+      } else {
+        const columns = Math.max(...part.rows.map((row) => row.length)), small = Math.min(size, 23);
+        font(small);
+        // Each column is as wide as its longest cell, and all of them shrink together if they do not fit.
+        const wish = Array.from({ length: columns }, (_, c) => 22 + Math.max(24, ...part.rows.map((row) => pen.measureText(row[c] || "").width)));
+        const fit = Math.min(1, ROOM / wish.reduce((a, b) => a + b, 0)), each = wish.map((w) => w * fit);
+        const from = each.map((_, c) => LEFT + each.slice(0, c).reduce((a, b) => a + b, 0));
+        for (const row of part.rows) {
+          font(small);
+          const lines = Array.from({ length: columns }, (_, c) => wrap(row[c] || "", each[c] - 14));
+          const deep = Math.max(...lines.map((l) => l.length));
+          for (let n = 0; n < deep; n++) rows.push([n ? LINE / 2 : high, (y) => {
+            font(small);
+            let end = LEFT;
+            lines.forEach((l, c) => { if (l[n]) { pen.fillText(l[n], from[c], y); end = from[c] + pen.measureText(l[n]).width; } });
+            return end;
+          }]);
+        }
+      }
+    }
+    if (rows.reduce((sum, [gap]) => sum + gap, 0) <= LINE * 12) break;
+  }
+  const tall = rows.reduce((sum, [gap]) => sum + gap, 0);
+  const start = Math.max(3, Math.round((TALL * 0.46 - tall / 2) / LINE)) * LINE - 7;
+  // Write once to learn where the last word ends, then paint the leaf, then write again on top.
+  const writeAll = () => {
+    let y = start, end = LEFT;
+    rows.forEach(([gap, draw], i) => { if (i) y += gap; end = draw(y); });
+    return [end, y];
+  };
+  const [endX, endY] = writeAll();
+  await paintUnder(pen, WIDE, TALL, endX, endY);
+  pen.fillStyle = "#fff7e2";
+  pen.shadowColor = "rgb(0 0 0 / .5)"; pen.shadowBlur = 5; pen.shadowOffsetY = 2.5;
+  writeAll();
+  font(21);
+  pen.fillText($("app-name").textContent, LEFT, TALL - 82);
+  pen.font = "500 14px Anek, sans-serif";
+  pen.fillText($("my-name").textContent, LEFT, TALL - 61);
+  return new Promise((done, fail) => picture.toBlob((blob) => (blob ? done(blob) : fail(new Error("no picture"))), "image/png"));
+}
+async function paintUnder(pen, wide, tall, x, y) {
+  if (leaf.works) {
+    const canvas = el("canvas");
+    canvas.style.cssText = `position:fixed;left:-9999px;top:0;width:${wide}px;height:${tall}px`;
+    document.body.append(canvas);
+    const small = makeLeaf(canvas, 2);
+    if (small.works) {
+      small.rib = 36; small.dock = 0;
+      const drop = small.head;
+      drop.x.at = drop.x.to = Math.min(wide - 16, x + 18); drop.y.at = drop.y.to = y - 10; drop.r.at = drop.r.to = 10;
+      small.setLight(lightNow, true);
+      small.resize();
+      pen.drawImage(canvas, 0, 0, wide, tall);
+      canvas.remove();
+      return;
+    }
+    canvas.remove();
+  }
+  const photo = new Image();
+  photo.src = getComputedStyle($("app")).backgroundImage.match(/url\("?(data:[^")]+)/)[1];
+  await photo.decode();
+  pen.drawImage(photo, 36 - 104, 0, 1700, 1120);
+}
 
 /* ---------- the microphone ---------- */
 
@@ -1394,12 +1636,14 @@ function startDraft() {
   if (!Guess || /Android/i.test(navigator.userAgent)) return;
   const shapes = [];
   const guess = new Guess();
-  // It can listen for one language at a time. Hindi also catches English words, in Hindi letters.
+  // It can listen for one language at a time. Hindi also catches English words, but writes all of it
+  // in Hindi letters, so for Hinglish we spell it again in English letters.
   guess.lang = tongue() === "english" ? "en-IN" : "hi-IN";
   guess.continuous = guess.interimResults = true;
   guess.onresult = (event) => {
     if (mic.draft !== guess) return;
     spokenDraft = [...event.results].map((result) => result[0].transcript.trim()).join(" ").trim();
+    if (tongue() !== "hindi") spokenDraft = toHinglish(spokenDraft);
     if (!mic.recording || !spokenDraft) return;
     const words = spokenDraft.split(/\s+/);
     while (shapes.length < words.length) shapes.push(ink(mic.level));
@@ -1677,7 +1921,9 @@ $("toggle-side").onclick = () => {
   showSide(on);
 };
 
+let lightNow = "mint";
 function paint(name, atOnce) {
+  lightNow = name;
   leaf.setLight(name, atOnce);
   document.documentElement.style.setProperty("--deep", LIGHTS[name].deep);
   document.documentElement.style.setProperty("--glow", LIGHTS[name].dot);
